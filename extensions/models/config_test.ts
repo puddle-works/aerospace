@@ -1,0 +1,243 @@
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import {
+  addAssignment,
+  listAssignments,
+  normalizeWorkspace,
+  removeAssignment,
+} from "./config.ts";
+
+// A hand-written-style config: an unusual binding (ctrl-alt-3), trailing
+// whitespace, "workspace next" after the move group, a comment shared by two
+// rules, and rules at the end of the file.
+const FIXTURE = `# AeroSpace config
+config-version = 2
+
+[gaps]
+    inner.horizontal = 8
+
+[mode.main.binding]
+    alt-h = 'focus left'
+    alt-shift-h = 'move left'
+
+    alt-1 = 'workspace 1'
+    ctrl-alt-3 = 'workspace 3'
+    alt-s = 'workspace S'
+    alt-a = 'workspace A'   
+    alt-c = 'workspace C'
+
+
+    alt-shift-1 = 'move-node-to-workspace 1'
+    alt-shift-3 = 'move-node-to-workspace 3'
+    alt-shift-s = 'move-node-to-workspace S'
+    alt-shift-c = 'move-node-to-workspace C'
+    alt-tab = "workspace next"
+    alt-shift-tab = "workspace prev"
+
+    alt-q = 'close'
+
+[mode.service.binding]
+    esc = ['reload-config', 'mode main']
+
+# Chat and Meet open floating, so tile them
+[[on-window-detected]]
+    if.app-id = 'com.example.chat'
+    run = ['layout tiling','move-node-to-workspace S']
+
+[[on-window-detected]]
+    if.app-id = 'com.example.meet'
+    run = ['layout tiling','move-node-to-workspace T']
+
+# Notes lives on workspace C
+[[on-window-detected]]
+    if.app-id = 'com.apple.Notes'
+    run = ['layout tiling','move-node-to-workspace C']
+`;
+
+const podcasts = {
+  appId: "com.apple.podcasts",
+  appName: "Podcasts",
+  bindings: true,
+  tile: true,
+};
+
+const lines = (t: string) => t.split("\n");
+
+Deno.test("lists the rules in file order", () => {
+  assertEquals(
+    listAssignments(FIXTURE).map((a) => `${a.workspace}=${a.appId}`),
+    [
+      "S=com.example.chat",
+      "T=com.example.meet",
+      "C=com.apple.Notes",
+    ],
+  );
+});
+
+Deno.test("add appends a rule and both keys in the existing groups, touching nothing else", () => {
+  const e = addAssignment(FIXTURE, { ...podcasts, workspace: "p" });
+  const ls = lines(e.text);
+  // Keys join their groups, not after alt-tab's "workspace next".
+  assertEquals(ls[ls.indexOf("    alt-c = 'workspace C'") + 1], "    alt-p = 'workspace P'");
+  assertEquals(
+    ls[ls.indexOf("    alt-shift-c = 'move-node-to-workspace C'") + 1],
+    "    alt-shift-p = 'move-node-to-workspace P'",
+  );
+  assertEquals(
+    e.text.endsWith(
+      "move-node-to-workspace C']\n\n# Podcasts lives on workspace P\n[[on-window-detected]]\n    if.app-id = 'com.apple.podcasts'\n    run = ['layout tiling','move-node-to-workspace P']\n",
+    ),
+    true,
+  );
+  assertEquals(ls.length, lines(FIXTURE).length + 7);
+  assertEquals(listAssignments(e.text).at(-1), {
+    appId: "com.apple.podcasts",
+    workspace: "P",
+    extraConditions: [],
+  });
+  assertEquals(e.warnings, []);
+});
+
+Deno.test("add then remove with bindings restores the file byte for byte", () => {
+  const added = addAssignment(FIXTURE, { ...podcasts, workspace: "P" }).text;
+  const removed = removeAssignment(added, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(removed.text, FIXTURE);
+  assertEquals(removed.changes.length, 3);
+});
+
+Deno.test("keys are not added when another key already runs the command", () => {
+  // workspace 3 is reached with ctrl-alt-3, so no alt-3 is added.
+  const e = addAssignment(FIXTURE, { ...podcasts, workspace: "3" });
+  assertEquals(e.changes, ["added rule moving com.apple.podcasts to workspace 3"]);
+});
+
+Deno.test("keys already used for something else are left alone, with a warning", () => {
+  const e = addAssignment(FIXTURE, { ...podcasts, workspace: "H" });
+  assertEquals(e.text.includes("'workspace H'"), false);
+  assertEquals(e.text.match(/^\s*alt-h = /gm)?.length, 1);
+  assertEquals(e.warnings.length, 2);
+  assertEquals(e.warnings[0].startsWith("alt-h is already bound to"), true);
+});
+
+Deno.test("re-adding to the same workspace changes nothing", () => {
+  const e = addAssignment(FIXTURE, {
+    ...podcasts,
+    appId: "com.apple.Notes",
+    workspace: "c",
+  });
+  assertEquals(e.text, FIXTURE);
+  assertEquals(e.changes, []);
+});
+
+Deno.test("re-adding to another workspace retargets the rule and its comment only", () => {
+  const e = addAssignment(FIXTURE, {
+    ...podcasts,
+    appId: "com.apple.Notes",
+    workspace: "A",
+    bindings: false,
+  });
+  const diff = lines(e.text).filter((l, i) => l !== lines(FIXTURE)[i]);
+  assertEquals(diff, [
+    "# Notes lives on workspace A",
+    "    run = ['layout tiling','move-node-to-workspace A']",
+  ]);
+});
+
+Deno.test("remove keeps a comment that is not only about the removed rule", () => {
+  const e = removeAssignment(FIXTURE, {
+    appId: "com.example.chat",
+    removeBindings: false,
+  });
+  // The shared comment now sits above Meet's rule, which it still describes.
+  assertEquals(
+    e.text.includes(
+      "# Chat and Meet open floating, so tile them\n\n[[on-window-detected]]\n    if.app-id = 'com.example.meet'",
+    ),
+    true,
+  );
+  assertEquals(e.text.includes("com.example.chat"), false);
+  assertEquals(e.text.includes("alt-s = 'workspace S'"), true);
+  assertEquals(listAssignments(e.text).map((a) => a.workspace), ["T", "C"]);
+});
+
+Deno.test("remove drops the generated-style comment and leaves no stray blank lines", () => {
+  const e = removeAssignment(FIXTURE, {
+    appId: "com.apple.Notes",
+    removeBindings: false,
+  });
+  assertEquals(
+    e.text.endsWith("move-node-to-workspace T']\n"),
+    true,
+  );
+});
+
+Deno.test("remove keeps keys another app still uses", () => {
+  const two = addAssignment(FIXTURE, { ...podcasts, workspace: "C" }).text;
+  const e = removeAssignment(two, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.text.includes("alt-c = 'workspace C'"), true);
+  assertEquals(e.warnings, [
+    "Kept the workspace C bindings: com.apple.Notes still use it",
+  ]);
+});
+
+Deno.test("removing an app that is not assigned is a no-op", () => {
+  const e = removeAssignment(FIXTURE, { appId: "x.y", removeBindings: true });
+  assertEquals(e.text, FIXTURE);
+  assertEquals(e.changes, []);
+});
+
+Deno.test("multi-line runs, flags and extra conditions are read; extra-condition rules are not edited", () => {
+  const text = `${FIXTURE}
+[[on-window-detected]]
+    if.app-id = 'com.google.Chrome'
+    run = [
+        "layout tiling",
+        "move-node-to-workspace --focus-follows-window W",
+    ]
+
+[[on-window-detected]]
+    if.app-id = 'com.apple.Safari'
+    if.window-title-regex-substring = 'Private'
+    run = 'move-node-to-workspace X'
+
+[[on-window-detected]]
+    if.app-id = 'com.apple.finder'
+    run = 'layout floating'
+`;
+  assertEquals(listAssignments(text).slice(3), [
+    { appId: "com.google.Chrome", workspace: "W", extraConditions: [] },
+    {
+      appId: "com.apple.Safari",
+      workspace: "X",
+      extraConditions: ["window-title-regex-substring"],
+    },
+  ]);
+  const moved = addAssignment(text, {
+    ...podcasts,
+    appId: "com.google.Chrome",
+    workspace: "V",
+    bindings: false,
+  });
+  assertEquals(
+    moved.text.includes('"move-node-to-workspace --focus-follows-window V",'),
+    true,
+  );
+  assertThrows(() =>
+    removeAssignment(text, { appId: "com.apple.Safari", removeBindings: false })
+  );
+  // Finder already has a rule that does not move it; appending would never fire.
+  assertThrows(() =>
+    addAssignment(text, { ...podcasts, appId: "com.apple.finder", workspace: "F" })
+  );
+});
+
+Deno.test("workspace must be one letter or digit", () => {
+  assertEquals(normalizeWorkspace("p"), "P");
+  assertThrows(() => normalizeWorkspace("PP"));
+  assertThrows(() => normalizeWorkspace(""));
+});
