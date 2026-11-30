@@ -54,7 +54,9 @@ const AssignmentsSchema = z.object({
   configPath: z.string(),
   assignments: z.array(z.object({
     appId: z.string(),
-    appName: z.string().optional(),
+    appName: z.string().describe(
+      "The running app's name, else the bundle ID",
+    ),
     workspace: z.string(),
     extraConditions: z.array(z.string()),
   })),
@@ -81,6 +83,9 @@ const ChangeSchema = z.object({
   backupPath: z.string().optional(),
   changed: z.boolean(),
   changes: z.array(z.string()),
+  summary: z.string().describe(
+    "The changes and warnings as one line, for recipes and chat",
+  ),
   warnings: z.array(z.string()),
   at: z.string(),
 });
@@ -243,11 +248,11 @@ async function writeAssignments(
   );
   const assignments = listAssignments(text).map((a) => ({
     ...a,
-    ...(names.has(a.appId) ? { appName: names.get(a.appId) } : {}),
+    appName: names.get(a.appId) ?? a.appId,
   }));
   for (const a of assignments) {
     context.logger.info(
-      `${a.workspace}  ${a.appName ?? a.appId} (${a.appId})${
+      `${a.workspace}  ${a.appName} (${a.appId})${
         a.extraConditions.length
           ? ` [also if: ${a.extraConditions.join(", ")}]`
           : ""
@@ -259,6 +264,13 @@ async function writeAssignments(
     assignments,
     at: new Date().toISOString(),
   });
+}
+
+function summarize(changed: boolean, e: Edit): string {
+  const done = e.changes.length
+    ? e.changes.join("; ") + (changed ? "; AeroSpace reloaded" : "")
+    : "Nothing to change";
+  return [done, ...e.warnings.map((w) => `Warning: ${w}`)].join(". ") + ".";
 }
 
 async function change(
@@ -299,6 +311,7 @@ async function change(
     changed,
     changes: e.changes,
     warnings: e.warnings,
+    summary: summarize(changed, e),
     at: new Date().toISOString(),
   });
   return {

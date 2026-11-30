@@ -1,0 +1,21 @@
+id: 96eff9ee-1a0f-4fd0-823f-0b3d694a5203
+name: "@puddleworks/aerospace-list"
+description: >-
+  List which app is assigned to which AeroSpace workspace. The puddlerouterRecipe tag is the recipe the
+  puddleworks recipe engine reads: the phrasing it matches (a regex that
+  must match the whole turn) and how the data is shown. Running this
+  workflow by hand calls the same method. Needs a definition named
+  aerospace of type @puddleworks/aerospace.
+version: 1
+tags:
+  maxReruns: "1"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"aerospace-list","extension":"@puddleworks/aerospace","pattern":"(?:show|list)(?: me)?(?: my)? (?:aerospace(?: assignments| workspaces| apps)?|workspace (?:assignments|apps))[?.!]?|which apps? (?:are|go) on which workspaces?[?.!]?","dataName":"current","inputs":{},"each":{"path":"assignments","line":"{workspace}  {appName} ({appId})"},"template":"App assignments ({count}):\n{lines}","empty":"No apps are assigned to workspaces."}'
+jobs:
+  - name: main
+    steps:
+      - name: list
+        task:
+          type: model_method
+          modelIdOrName: aerospace
+          methodName: list

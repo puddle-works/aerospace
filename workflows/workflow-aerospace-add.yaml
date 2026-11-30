@@ -1,0 +1,36 @@
+id: 784c8fff-0f52-4059-a82b-0ccf592f05bb
+name: "@puddleworks/aerospace-add"
+description: >-
+  Assign an app (one-word name or bundle ID) to an AeroSpace workspace, adding its alt keys if missing. The puddlerouterRecipe tag is the recipe the
+  puddleworks recipe engine reads: the phrasing it matches (a regex that
+  must match the whole turn) and how the data is shown. Running this
+  workflow by hand calls the same method. Needs a definition named
+  aerospace of type @puddleworks/aerospace.
+version: 1
+tags:
+  maxReruns: "1"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"aerospace-add","extension":"@puddleworks/aerospace","pattern":"(?:put|assign|send) (?!(?:everything|all)\\b)([\\w.-]+) (?:on|to) (?:workspace )?([A-Za-z0-9])[.!]?","dataName":"add","inputs":{"app":{"capture":1,"as":"word"},"workspace":{"capture":2,"as":"word"}},"template":"{summary}"}'
+inputs:
+  type: object
+  properties:
+    app:
+      type: string
+      description: App name (one word) or bundle ID
+    workspace:
+      type: string
+      description: Workspace letter or digit
+  required:
+    - app
+    - workspace
+jobs:
+  - name: main
+    steps:
+      - name: add
+        task:
+          type: model_method
+          modelIdOrName: aerospace
+          methodName: add
+          inputs:
+            app: ${{ inputs.app }}
+            workspace: ${{ inputs.workspace }}

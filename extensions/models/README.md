@@ -47,6 +47,30 @@ Each change writes `<config>.bak`, writes the new file, checks it with
 config AeroSpace rejects is put back. Each run writes a `change` and an
 `assignments` resource.
 
+## Recipes
+
+The extension ships one workflow per method, each tagged with a
+`puddlerouterRecipe`, so the puddleworks recipe engine answers these turns
+without an LLM (it is labelled `puddlerouter-recipe`). They need a definition
+named `aerospace`.
+
+| Turn | Runs |
+|---|---|
+| "show my aerospace assignments", "which apps go on which workspace?" | `list` |
+| "put discord on D", "assign Slack to workspace S" | `add` |
+| "remove discord from D", "unassign slack from its workspace" | `remove` |
+| "move everything from A to 1" | `move` |
+
+App names in a turn must be one word (or a bundle ID). The extension is
+labelled `effects-write`, so the engine asks for a yes before any of these
+runs, `list` included; to let `list` run at once, add
+`'@puddleworks/aerospace list'` under `reads:` in your `puddlerouter.yaml`.
+Each workflow can also be run by hand:
+
+```bash
+swamp workflow run @puddleworks/aerospace-add --input app=Podcasts --input workspace=P
+```
+
 ## Limits
 
 - Rules with conditions besides `if.app-id` (window title, workspace and so on)

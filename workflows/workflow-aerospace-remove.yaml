@@ -1,0 +1,31 @@
+id: 974fbe82-ed1f-4d75-ab88-158eab3a6adb
+name: "@puddleworks/aerospace-remove"
+description: >-
+  Remove an app's AeroSpace workspace assignment (its alt keys stay). The puddlerouterRecipe tag is the recipe the
+  puddleworks recipe engine reads: the phrasing it matches (a regex that
+  must match the whole turn) and how the data is shown. Running this
+  workflow by hand calls the same method. Needs a definition named
+  aerospace of type @puddleworks/aerospace.
+version: 1
+tags:
+  maxReruns: "1"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"aerospace-remove","extension":"@puddleworks/aerospace","pattern":"(?:unassign|remove) ([\\w.-]+) from (?:its workspace|workspace(?: [A-Za-z0-9])?|[A-Za-z0-9])[.!]?","dataName":"remove","inputs":{"app":{"capture":1,"as":"word"}},"template":"{summary}"}'
+inputs:
+  type: object
+  properties:
+    app:
+      type: string
+      description: App name (one word) or bundle ID
+  required:
+    - app
+jobs:
+  - name: main
+    steps:
+      - name: remove
+        task:
+          type: model_method
+          modelIdOrName: aerospace
+          methodName: remove
+          inputs:
+            app: ${{ inputs.app }}

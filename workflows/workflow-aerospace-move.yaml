@@ -1,0 +1,36 @@
+id: afc25daf-e60a-4fc0-afc7-bf2d0a2f019a
+name: "@puddleworks/aerospace-move"
+description: >-
+  Move every app assigned to one AeroSpace workspace, and the windows open on it, to another. The puddlerouterRecipe tag is the recipe the
+  puddleworks recipe engine reads: the phrasing it matches (a regex that
+  must match the whole turn) and how the data is shown. Running this
+  workflow by hand calls the same method. Needs a definition named
+  aerospace of type @puddleworks/aerospace.
+version: 1
+tags:
+  maxReruns: "1"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id":"aerospace-move","extension":"@puddleworks/aerospace","pattern":"move (?:everything|all(?: apps| windows)?) (?:from|off|on) (?:workspace )?([A-Za-z0-9]) (?:to|onto) (?:workspace )?([A-Za-z0-9])[.!]?","dataName":"move","inputs":{"from":{"capture":1,"as":"word"},"to":{"capture":2,"as":"word"}},"template":"{summary}"}'
+inputs:
+  type: object
+  properties:
+    from:
+      type: string
+      description: Workspace to move off
+    to:
+      type: string
+      description: Workspace to move to
+  required:
+    - from
+    - to
+jobs:
+  - name: main
+    steps:
+      - name: move
+        task:
+          type: model_method
+          modelIdOrName: aerospace
+          methodName: move
+          inputs:
+            from: ${{ inputs.from }}
+            to: ${{ inputs.to }}
