@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@puddleworks/aerospace"
-version: "2026.11.27.1"
+version: "2026.11.27.2"
 description: "Assign macOS apps to AeroSpace workspaces: add, list and remove on-window-detected rules and their alt-<letter> / alt-shift-<letter> keys, editing aerospace.toml in place (comments kept), then validate and reload."
 repository: "https://github.com/puddle-works/aerospace"
 license: MIT
