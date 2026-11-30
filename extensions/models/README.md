@@ -22,6 +22,8 @@ swamp model method run aerospace add --input app=Podcasts --input workspace=P
 swamp model method run aerospace add --input app=com.apple.podcasts --input workspace=P --input tile=false
 swamp model method run aerospace remove --input app=Podcasts
 swamp model method run aerospace remove --input app=Podcasts --input removeBindings=true
+swamp model method run aerospace move --input from=A --input to=1
+swamp model method run aerospace move --input from=A --input to=1 --input windows=false
 ```
 
 - `list`: every `[[on-window-detected]]` rule that moves an app to a workspace.
@@ -34,6 +36,11 @@ swamp model method run aerospace remove --input app=Podcasts --input removeBindi
   else (say `alt-h = 'focus left'`) is never overwritten; you get a warning.
 - `remove`: deletes the app's rule. `removeBindings=true` also deletes the two
   keys, unless another app is still assigned to that workspace.
+- `move`: retargets every app assigned to `from` to `to`, adding the `to` keys
+  when missing (`bindings`, default on). With `windows` (default on) it then
+  moves every window open on `from` to `to`, whether or not its app has a
+  rule. Windows move only after AeroSpace has loaded the new config. The
+  `from` keys stay.
 
 Each change writes `<config>.bak`, writes the new file, checks it with
 `aerospace reload-config --dry-run`, and then runs `aerospace reload-config`. A

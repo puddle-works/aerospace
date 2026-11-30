@@ -35,6 +35,8 @@ echo "$*" >> '${log}'
 case "$*" in
   "config --config-path") echo '${config}' ;;
   "list-apps --json") echo '[{"app-bundle-id":"com.apple.podcasts","app-name":"Podcasts","app-pid":1},{"app-bundle-id":"com.example.chat","app-name":"Chat","app-pid":2}]' ;;
+  "list-windows --workspace S --format %{window-id}") printf '11\\n12\\n' ;;
+  "move-node-to-workspace --window-id 12 "*) echo 'no such window' >&2; exit 1 ;;
   "reload-config --dry-run --no-gui") if [ -f '${dir}/reject' ]; then echo 'Failed to parse' >&2; exit 1; fi ;;
 esac
 `,
@@ -90,6 +92,40 @@ Deno.test("an unchanged add neither writes nor reloads", async () => {
   await model.methods.add.execute({ app: "Chat", workspace: "S" }, context);
   assertEquals(await Deno.readTextFile(config), CONFIG);
   assertEquals((await calls()).some((c) => c.startsWith("reload-config")), false);
+});
+
+Deno.test("move retargets the rules, reloads, then moves the open windows", async () => {
+  const { config, context, written, calls } = await setup();
+  await model.methods.move.execute({ from: "s", to: "m" }, context);
+
+  const text = await Deno.readTextFile(config);
+  assertStringIncludes(text, "'move-node-to-workspace M']");
+  assertStringIncludes(text, "alt-m = 'workspace M'");
+  const c = (await calls()).filter((x) =>
+    x.startsWith("reload-config") || x.startsWith("move-node")
+  );
+  // Windows move only after AeroSpace has accepted and loaded the new config.
+  assertEquals(c, [
+    "reload-config --dry-run --no-gui",
+    "reload-config --no-gui",
+    "move-node-to-workspace --window-id 11 M",
+    "move-node-to-workspace --window-id 12 M",
+  ]);
+  const change = written.find((w) => w.spec === "change")!.data;
+  assertEquals([change.from, change.workspace], ["S", "M"]);
+  assertEquals(
+    (change.changes as string[]).at(-1),
+    "moved 1 open window(s) from workspace S to M",
+  );
+  assertStringIncludes((change.warnings as string[]).join(), "Window 12 did not move");
+});
+
+Deno.test("move does not touch windows when AeroSpace rejects the config", async () => {
+  const { dir, config, context, calls } = await setup();
+  await Deno.writeTextFile(join(dir, "reject"), "");
+  await assertRejects(() => model.methods.move.execute({ from: "S", to: "M" }, context));
+  assertEquals(await Deno.readTextFile(config), CONFIG);
+  assertEquals((await calls()).some((x) => x.startsWith("move-node")), false);
 });
 
 Deno.test("remove by name with bindings, then list", async () => {

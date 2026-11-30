@@ -1,7 +1,8 @@
 /**
  * Assign macOS apps to AeroSpace workspaces. `add` writes an
  * `[[on-window-detected]]` rule (plus `alt-<w>` / `alt-shift-<w>` keys when
- * missing), `list` shows the assignments, `remove` deletes one. Every change
+ * missing), `list` shows the assignments, `remove` deletes one, `move` moves
+ * a whole workspace's apps (and open windows) to another. Every change
  * backs the config up, is checked with `aerospace reload-config --dry-run`,
  * and is then loaded with `aerospace reload-config`; a rejected config is put
  * back as it was.
@@ -13,6 +14,7 @@ import {
   addAssignment,
   type Edit,
   listAssignments,
+  moveWorkspace,
   normalizeWorkspace,
   removeAssignment,
 } from "./config.ts";
@@ -59,9 +61,21 @@ const AssignmentsSchema = z.object({
   at: z.string(),
 });
 
+const MoveArgs = z.object({
+  from: z.string().describe("Workspace to move apps and windows off, e.g. A"),
+  to: z.string().describe("Workspace to move them to, e.g. 1"),
+  bindings: z.boolean().default(true).describe(
+    "Add alt-<to> / alt-shift-<to> keys if no key runs those commands yet",
+  ),
+  windows: z.boolean().default(true).describe(
+    "Also move every window open on `from` now, not only the apps' rules",
+  ),
+});
+
 const ChangeSchema = z.object({
-  action: z.enum(["add", "remove"]),
-  appId: z.string(),
+  action: z.enum(["add", "remove", "move"]),
+  appId: z.string().optional().describe("The app added or removed"),
+  from: z.string().optional().describe("move: the workspace moved off"),
   workspace: z.string().optional(),
   configPath: z.string(),
   backupPath: z.string().optional(),
@@ -248,14 +262,17 @@ async function writeAssignments(
 }
 
 async function change(
-  action: "add" | "remove",
+  action: "add" | "remove" | "move",
   context: Context,
   edit: (text: string, g: GlobalArgs) => Promise<
     Edit & {
-      appId: string;
+      appId?: string;
+      from?: string;
       workspace?: string;
     }
   >,
+  /** Runs once the new config is loaded; records what it does in `e`. */
+  afterReload?: (g: GlobalArgs, e: Edit) => Promise<void>,
 ) {
   const g = GlobalArgsSchema.parse(context.globalArgs);
   const path = await configPath(g);
@@ -265,6 +282,7 @@ async function change(
   const backupPath = changed
     ? await commit(path, before, e.text, g)
     : undefined;
+  await afterReload?.(g, e);
   for (const c of e.changes) context.logger.info(c);
   for (const w of e.warnings) context.logger.warn(w);
   if (!changed) context.logger.info(`No change: ${path} already matches`);
@@ -273,7 +291,8 @@ async function change(
     );}
   const handle = await context.writeResource("change", action, {
     action,
-    appId: e.appId,
+    ...(e.appId ? { appId: e.appId } : {}),
+    ...(e.from ? { from: e.from } : {}),
     ...(e.workspace ? { workspace: e.workspace } : {}),
     configPath: path,
     ...(backupPath ? { backupPath } : {}),
@@ -289,7 +308,8 @@ async function change(
 
 /**
  * Model definition for `@puddleworks/aerospace`: assign apps to AeroSpace
- * workspaces with `add`, see them with `list`, delete one with `remove`.
+ * workspaces with `add`, see them with `list`, delete one with `remove`,
+ * move a whole workspace with `move`.
  */
 export const model = {
   type: "@puddleworks/aerospace",
@@ -360,6 +380,64 @@ export const model = {
           }
           return { ...e, appId: app.appId, workspace };
         });
+      },
+    },
+    move: {
+      description:
+        "Move every app assigned to one workspace (and, by default, every window open on it) to another, then validate and reload",
+      arguments: MoveArgs,
+      execute: (args: z.input<typeof MoveArgs>, context: Context) => {
+        const a = MoveArgs.parse(args);
+        const from = normalizeWorkspace(a.from);
+        const to = normalizeWorkspace(a.to);
+        return change(
+          "move",
+          context,
+          (text) => {
+            const e = moveWorkspace(text, { from, to, bindings: a.bindings });
+            if (!e.changes.length && !a.windows) {
+              e.warnings.push(`No app is assigned to workspace ${from}`);
+            }
+            return Promise.resolve({ ...e, from, workspace: to });
+          },
+          async (g, e) => {
+            if (!a.windows) return;
+            const ids = await exec(g.aerospace, [
+              "list-windows",
+              "--workspace",
+              from,
+              "--format",
+              "%{window-id}",
+            ]);
+            if (ids.code !== 0) {
+              e.warnings.push(
+                `Could not list windows on ${from}: ${ids.stderr.trim()}`,
+              );
+              return;
+            }
+            const list = ids.stdout.split("\n").map((s) => s.trim()).filter(
+              Boolean,
+            );
+            let moved = 0;
+            for (const id of list) {
+              const r = await exec(g.aerospace, [
+                "move-node-to-workspace",
+                "--window-id",
+                id,
+                to,
+              ]);
+              if (r.code === 0) moved++;
+              else {
+                e.warnings.push(
+                  `Window ${id} did not move: ${r.stderr.trim()}`,
+                );
+              }
+            }
+            e.changes.push(
+              `moved ${moved} open window(s) from workspace ${from} to ${to}`,
+            );
+          },
+        );
       },
     },
   },

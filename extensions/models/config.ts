@@ -292,6 +292,45 @@ export function addAssignment(
 }
 
 /**
+ * Move every app assigned to workspace `from` to workspace `to`: each
+ * `if.app-id`-only rule is retargeted in place (with its "lives on workspace"
+ * comment), and with `bindings` the `alt-<to>` / `alt-shift-<to>` keys are
+ * added if missing. Rules with other conditions are left alone, with a warning.
+ */
+export function moveWorkspace(
+  text: string,
+  opts: { from: string; to: string; bindings: boolean },
+): Edit {
+  const from = normalizeWorkspace(opts.from);
+  const to = normalizeWorkspace(opts.to);
+  if (from === to) throw new Error(`from and to are both workspace ${from}`);
+  const edit: Edit = { text, changes: [], warnings: [] };
+  const onFrom = listAssignments(text).filter((a) => a.workspace === from);
+  for (const a of onFrom.filter((a) => a.extraConditions.length)) {
+    edit.warnings.push(
+      `Left ${a.appId}'s rule on ${from}: it also checks ${
+        a.extraConditions.join(", ")
+      }; edit it by hand`,
+    );
+  }
+  for (const a of onFrom.filter((a) => !a.extraConditions.length)) {
+    const e = addAssignment(edit.text, {
+      appId: a.appId,
+      appName: a.appId,
+      workspace: to,
+      bindings: opts.bindings,
+      tile: true,
+    });
+    edit.text = e.text;
+    edit.changes.push(...e.changes);
+    for (const w of e.warnings) {
+      if (!edit.warnings.includes(w)) edit.warnings.push(w);
+    }
+  }
+  return edit;
+}
+
+/**
  * Remove an app's assignment rule. With `removeBindings`, also remove the
  * `alt-<w> = 'workspace <W>'` and `alt-shift-<w> = 'move-node-to-workspace <W>'`
  * lines, unless another app is still assigned to that workspace.

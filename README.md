@@ -8,6 +8,7 @@ drives the local AeroSpace config.
 swamp model method run aerospace list
 swamp model method run aerospace add --input app=Podcasts --input workspace=P
 swamp model method run aerospace remove --input app=Podcasts --input removeBindings=true
+swamp model method run aerospace move --input from=A --input to=1
 ```
 
 Tests: `cd extensions/models && ~/.swamp/deno/deno test -A`.

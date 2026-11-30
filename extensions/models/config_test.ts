@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
   addAssignment,
   listAssignments,
+  moveWorkspace,
   normalizeWorkspace,
   removeAssignment,
 } from "./config.ts";
@@ -234,6 +235,35 @@ Deno.test("multi-line runs, flags and extra conditions are read; extra-condition
   assertThrows(() =>
     addAssignment(text, { ...podcasts, appId: "com.apple.finder", workspace: "F" })
   );
+});
+
+Deno.test("move retargets every rule on a workspace and leaves the others", () => {
+  const two = addAssignment(FIXTURE, { ...podcasts, workspace: "C" }).text;
+  const text = `${two}
+[[on-window-detected]]
+    if.app-id = 'com.apple.Safari'
+    if.window-title-regex-substring = 'Private'
+    run = 'move-node-to-workspace C'
+`;
+  const e = moveWorkspace(text, { from: "c", to: "p", bindings: true });
+  assertEquals(
+    listAssignments(e.text).map((a) => `${a.workspace}=${a.appId}`),
+    [
+      "S=com.example.chat",
+      "T=com.example.meet",
+      "P=com.apple.Notes",
+      "P=com.apple.podcasts",
+      "C=com.apple.Safari",
+    ],
+  );
+  assertEquals(e.text.includes("# Notes lives on workspace P"), true);
+  // Keys for P are added once, next to the existing groups.
+  assertEquals(e.text.match(/alt-p = 'workspace P'/g)?.length, 1);
+  assertEquals(e.text.match(/alt-shift-p = 'move-node-to-workspace P'/g)?.length, 1);
+  assertEquals(e.text.includes("alt-c = 'workspace C'"), true);
+  assertEquals(e.warnings.length, 1);
+  assertEquals(e.warnings[0].startsWith("Left com.apple.Safari's rule on C"), true);
+  assertThrows(() => moveWorkspace(text, { from: "c", to: "C", bindings: true }));
 });
 
 Deno.test("workspace must be one letter or digit", () => {
