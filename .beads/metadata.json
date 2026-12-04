@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "aerospace",
+  "project_id": "2c352b82-07db-4493-b0d6-17e242765885"
+}
