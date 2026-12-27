@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/aerospace",
+  "version": "2026.12.27.1",
+  "reviewedAt": "2026-12-27T20:54:04Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971 (taken from the dry run, not recomputed). Since the last published version, 2026.11.30.2 (main f475da6), two commits: 869b887 (#799) and 70bbf3d (#799 L1). There is no earlier review report in the aerospace repo: 7053c5b ('Release 2026.11.27.2 with recorded adversarial review') changes only manifest.yaml:3, and no notes, tags or report files exist on any branch. The extension handles no secret. GlobalArgsSchema (aerospace.ts:23-30) holds only configPath and the CLI name, unchanged since 2026.11.27.1. exec passes an argv array with no shell (aerospace.ts:112-133). The vaults/ file is a local_encryption config with auto_generate and no key material, and it is not packaged. The diff f475da6..70bbf3d adds no credential, token, email or home path. Pre-existing, not changed here: the packaged LICENSE:3 names a person as copyright holder. Commit 159b54d (Y505 a) changes it to 'the aerospace contributors' but is not an ancestor of 70bbf3d (merge-base --is-ancestor exit 1). See published-surface-hygiene."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. New: writeAssignments warns once per unread rule with its condition as written (aerospace.ts:275-280). moveWorkspace warns about each rule it leaves on from, either 'names no app-id (<condition>)' or 'also checks <keys>' (config.ts:361-372). Low REV-A (new in 70bbf3d): with no assignments and no unread rules, the stored heading is 'The config's 0 workspace rules couldn't be read, so no apps are listed:' (aerospace.ts:281-294). The recipe hides it because rows is empty and the recipe's empty text wins, but a reader of the assignments data, for example swamp data get, sees a false statement. Fix: use 'No apps are assigned to workspaces.' when n is 0 (S). Info: on move, an unread rule left on from is warned about twice, once by moveWorkspace and once by writeAssignments after the reload (aerospace.ts:335, :277). Carried Low-2: a condition containing a newline splits its row and warning across lines (quote(), config.ts:192-194)."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The failure paths are unchanged. read() throws when the parsed rule count differs from the located blocks (config.ts:147-160), which matters more now that move retargets by position (blocks[i], config.ts:374). commit() parses the new text, writes a .bak, and puts the old file back when --dry-run or the reload fails (aerospace.ts:214-248). Windows move only after the reload, and each failure becomes a warning (aerospace.ts:454-490). normalizeWorkspace runs before any file read (aerospace.ts:440-441). Also checked: a from equal to to throws (config.ts:355); a rule whose first move goes to another workspace is skipped (config.ts:359); the old move-through-add path that edited an app's first rule elsewhere is gone. Carried, pre-existing: 'moved' is reported even when retarget's line regex cannot match, for example a TOML escape in a basic string (config.ts:259-266, :375), and the same applies to add."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. Not run: this review is static, because Deno dependencies are not cached here and network use is not allowed. The builder reports 28 passed, 0 failed. The static count of Deno.test cases matches: aerospace_test.ts 8, config_test.ts 17, recipes_test.ts 3. New tests: config_test.ts:282 (#799 i), :303 (ii, including the same app's rule on another workspace), :329 (iii); aerospace_test.ts:132 (unread data and one warning per rule), :180 (the list recipe's three answers). Carried Low (unreadRules gaps): no fixture passes unreadRules an app-id rule with extra conditions, or a no-app-id rule without a move, so the mutants 'workspace && !isSimple(r)' and 'drop the workspace guard' at config.ts:186 survive. Low REV-B (new in 869b887): the 'No app is assigned' check changed to look for a 'moved ' change (aerospace.ts:447-451), but no test runs move with windows=false, so reverting it to !e.changes.length survives. Low REV-A (heading for 0 rules) is also untested. A test of the empty answer passes before reaching the heading (aerospace_test.ts:204-207)."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. Traced a second identical move. No rule is on from any more, so nothing is retargeted. addBinding skips a key when any binding already runs the command (config.ts:221), so no key is added again. e.text equals the original because split and join use the same separator, so changed is false and nothing is written or reloaded (aerospace.ts:329-332). Every retarget rewrites lines in place without changing the line count, and both key splices run after all retargets, so block indexes cannot go stale within one call (config.ts:358-389). A key bound to something else is never overwritten and gets a warning (config.ts:222-228). A config that AeroSpace rejects is restored before the windows step, and the test at aerospace_test.ts:124 covers this. New behaviour: moving an empty workspace with bindings on now writes the to keys and reloads once, which is intended (ADR 0001 Decision); a repeat is a no-op. Carried, pre-existing: an added key line uses LF in a CRLF file (config.ts:248)."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The extension makes no HTTP calls. Its contracts are the aerospace CLI argv (config --config-path, list-apps --json, reload-config --dry-run --no-gui, list-windows, move-node-to-workspace --window-id), which is unchanged, and the list recipe tag (workflows/workflow-aerospace-list.yaml:13). The tag now reads each.path rows, line {text}, template '{heading}\\n{lines}', with the empty text unchanged. The delta review of 70bbf3d checked this against the recipes 2026.12.24.1 renderer: the assigned-apps answer is byte-identical. I re-read the tag and aerospace.ts:281-294 and found no change after that review. Method arguments are unchanged. The assignments data gains the required fields unread, heading and rows (aerospace.ts:64-75), which is additive. Behaviour change: move adds the to keys even when no rule moves, and retargets by file position. It is documented in extensions/models/README.md:43-50 and ADR 0001. Carried Low-1: when some apps are assigned and some rules are unread, the answer lists only the assigned apps (documented in ADR 0001 Consequences)."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The changes add no process, file or temp path. unreadRules parses the config text one more time per writeAssignments call (config.ts:183-190), which costs memory only. exec awaits output() with stdin null (aerospace.ts:112-133). The only file written besides the config is <config>.bak, overwritten on each change (aerospace.ts:221-222). The move windows loop runs one aerospace call per open window on from, as in 2026.11.30.2."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. Packaged files (manifest.yaml:7-16): aerospace.ts with config.ts, four workflows, README.md and LICENSE. The ADR and the root README are not packaged. The README's list, move and recipe sections (extensions/models/README.md:29-33, :43-50, :71-74, :88-90) match the code. Carried Low-3: README.md:46-47 says the keys are added 'since its open windows still do', which is false with windows=false, and line 47 is not re-wrapped. Carried Low-4: ADR 0001 uses tracker labels, at :5 ('Y854 R799-FIX a; Capture #799 acceptance') and at :23 ('(Y860 a)'), and README.md:90 links to that ADR. Low REV-C: README.md:90 links to blob/main/docs/adr/0001-..., but main (f475da6) has no docs/adr. The link works only once 70bbf3d reaches main, which I did not verify. Pre-existing: LICENSE:3 names a person, and 159b54d (Y505 a) is not in this release. The 'change' resource description says 'add or remove' and omits move (aerospace.ts:375; since 371de77). No gate was run in this review."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. Schema-write conformance holds. AssignmentsSchema (aerospace.ts:54-77) has configPath, assignments, unread, heading, rows and at, and writeAssignments writes exactly these (:295-302). ChangeSchema fields match change() (:340-352), and the optional fields have their populating paths. The new fields are plain z.array(z.object(...)) and z.string(), with no passthrough. Inputs: MoveArgs from and to are z.string(), but normalizeWorkspace limits them to one letter or digit before any read (aerospace.ts:440-441, config.ts:59-66), so the retarget regex and key names only ever get [A-Z0-9]. Values from the TOML file reach the data and logs only as strings: conditionText (config.ts:99-105) quotes strings and JSON-stringifies everything else. GlobalArgsSchema is unchanged."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. Unchanged: assignments is infinite with gc 10, and change is infinite with gc 20 (aerospace.ts:367-380). Each run still writes one change version and one assignments version named 'current'. An assignments version grows by the unread list and one heading and rows, which is bounded by the config's rule count."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The managed object is a workspace rule in the local config. Methods: add creates or retargets, list reads (now including unread rules), remove deletes, and move updates every plain rule on a workspace. Unread and extra-condition rules are read but never edited, by design (ADR 0001, extensions/models/README.md:88-90). Carried, pre-existing: remove with removeBindings counts only listAssignments, so it can drop alt-<w> keys that an unread rule's app still uses (config.ts:427-436)."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. There are no labelled swamp checks, as in 2026.11.30.2. The guards run inline before any write. Workspaces are validated, and from equal to to is refused (aerospace.ts:440-441, config.ts:355). The file must parse and its rule layout must be locatable (config.ts:147-160). The new text must parse again (aerospace.ts:220). AeroSpace's own reload-config --dry-run must accept it before the reload, or the old file is restored (aerospace.ts:224-236). move moves no window until the config is loaded (aerospace.ts:454-455), and aerospace_test.ts:124 covers this."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. No name changed. assignments is always 'current', written by list, add, remove and move with one schema (aerospace.ts:295). change is named by the action ('add', 'remove' or 'move', aerospace.ts:340). Within one execution the two specs write different names, so nothing collides. The list recipe reads dataName 'current' (workflow-aerospace-list.yaml:13), and the other recipes read their action names."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The state of record is the AeroSpace config file, read fresh on every run (aerospace.ts:327, :388). No method reads stored resources back, so the new required fields cannot break a read of data written by 2026.11.30.2. The extension accesses only the config path (from configPath, the CLI or two home-relative defaults), <config>.bak, and the aerospace and osascript binaries. The delta adds no new file, network or process access."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "Release 2026.12.27.1, head 70bbf3dd8d7805b6d94a2104a4b87be7cc0626c0, content hash 361a60749b4dd2b7a5ca2f25efb1e924d647b76fc1b02ff01472086962607971. Since 2026.11.30.2 (f475da6): 869b887 and 70bbf3d. The dry run's versionBumpUpgrade warning ('behavior has version 2026.11.27.1 but no upgrades array') needs no migration. model.version is 2026.11.27.1 at every commit from the first publish (b78226c) through 7053c5b, 371de77, f475da6, 869b887 and 70bbf3d (aerospace.ts:365 at 70bbf3d). Only manifest.yaml:3 moved, to 2026.12.27.1. The GlobalArgsSchema block hashes the same (md5 8a0f8204...) at all six commits, so the instance shape has not changed since 2026.11.27.1 was first published. The repo's definition records typeVersion 2026.11.27.1 (models/@puddleworks/aerospace/aerospace.yaml), equal to the behavior version, so it is current, not stranded. Upgrades transform only globalArguments. The changed schemas are resource data: AssignmentsSchema gained unread, heading and rows in 869b887 and 70bbf3d, and ChangeSchema gained move, from and summary in 371de77 and f475da6. That data is written fresh each run and never read back (data-access), so there is nothing to migrate. Optional: a no-op upgrades entry with toVersion 2026.11.27.1 would silence the warning, but none is required."
+    }
+  ]
+}
