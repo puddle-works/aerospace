@@ -41,9 +41,13 @@ swamp model method run aerospace move --input from=A --input to=1 --input window
 - `remove`: deletes the app's rule. `removeBindings=true` also deletes the two
   keys, unless another app is still assigned to that workspace. A key line
   that ends in a comment, such as `alt-b = 'workspace B'   # browser`, is
-  deleted with its comment. Any other key still going to that workspace (say
-  `cmd-alt-b = 'workspace B'`, or a list of commands) is left as it is, with a
-  warning naming it.
+  deleted with its comment. Any other line still going to that workspace is
+  left as it is, with a warning naming it: another key (say
+  `cmd-alt-b = 'workspace B'`), a command with flags
+  (`'move-node-to-workspace --focus-follows-window B'`), extra spaces or a tab,
+  or a command on its own line inside a list. A workspace named only inside a
+  longer command, such as an `exec-and-forget` script, isn't spotted. See
+  [ADR 0002](../../docs/adr/0002-remove-takes-commented-keys-and-names-what-it-leaves.md).
 - `move`: retargets every `if.app-id`-only rule on `from` to `to`, each one in
   place, so an app with two rules there has both moved and its rules on other
   workspaces are left alone. It adds the `to` keys when missing (`bindings`,

@@ -11,7 +11,7 @@ The acceptance retry on 2026.12.27.1 found that `remove` with `removeBindings` d
 ## Decision
 
 - The two key patterns allow a trailing `# comment`, and the opening and closing quotes must match. The whole line goes, comment included.
-- After removing them, `remove` reads every line again. Any line that isn't a comment and still runs `workspace <W>` or `move-node-to-workspace <W>` for the removed workspace stays as it is, and gets a warning: "Left <line>: it still goes to workspace <W>; remove it by hand". Examples are another key (`cmd-alt-b`) or a list of commands.
+- After removing them, `remove` reads every line again. Any line that isn't a comment and holds a quoted `workspace <W>` or `move-node-to-workspace <W>` command for the removed workspace, with any `--flags` before the name and any spacing, stays as it is and gets a warning: "Left <line>: it still goes to workspace <W>; remove it by hand". It needn't hold `key =` itself, so a command on its own line inside a multi-line list is caught too. Examples are another key (`cmd-alt-b`), `'move-node-to-workspace --focus-follows-window B'` or `'workspace  B'`. (Delta review M-1.)
 - Without `removeBindings`, nothing changes and nothing is warned.
 
 ## Consequences

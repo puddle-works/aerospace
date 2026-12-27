@@ -430,3 +430,34 @@ Deno.test("without removeBindings, keys are kept with no warning", () => {
   assertEquals(e.text.includes("alt-b = 'workspace B'   # browser"), true);
   assertEquals(e.warnings, []);
 });
+
+Deno.test("remove warns about flagged, spaced and multi-line commands left on the workspace", () => {
+  const text = withBKeys(
+    "    alt-b = 'workspace B'\n    cmd-b = 'move-node-to-workspace --focus-follows-window B'\n    cmd-alt-b = 'workspace  B'\n    ctrl-b = 'workspace\tB'",
+    "    alt-shift-b = 'move-node-to-workspace B'\n    ctrl-shift-b = [\n        'layout tiling',\n        \"move-node-to-workspace --focus-follows-window B\",\n    ]",
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.warnings, [
+    "Left cmd-b = 'move-node-to-workspace --focus-follows-window B': it still goes to workspace B; remove it by hand",
+    "Left cmd-alt-b = 'workspace  B': it still goes to workspace B; remove it by hand",
+    "Left ctrl-b = 'workspace\tB': it still goes to workspace B; remove it by hand",
+    'Left "move-node-to-workspace --focus-follows-window B",: it still goes to workspace B; remove it by hand',
+  ]);
+});
+
+Deno.test("a key whose quotes don't match is not removed as a binding", () => {
+  // The value is the string workspace B' # x: the ' and # are inside it.
+  const text = withBKeys(
+    "    alt-b = \"workspace B' # x\"",
+    "    alt-shift-b = 'move-node-to-workspace B'",
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.text.includes(`alt-b = "workspace B' # x"`), true);
+  assertEquals(e.changes.length, 2);
+});

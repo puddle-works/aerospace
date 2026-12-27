@@ -456,9 +456,11 @@ export function removeAssignment(
           }
         }
       }
-      // Anything else still going to the workspace is left alone, and said.
+      // Anything else still going to the workspace is left alone, and said:
+      // other keys, flagged commands (--focus-follows-window), any spacing,
+      // and commands on their own line inside a multi-line list.
       const still = new RegExp(
-        `^\\s*[^#\\s][^=]*=.*(['"])(?:move-node-to-)?workspace ${w}\\1`,
+        `^(?!\\s*#).*?(['"])(?:move-node-to-)?workspace(?:\\s+--[\\w-]+)*\\s+${w}\\1`,
       );
       for (const line of ls) {
         if (still.test(line)) {
