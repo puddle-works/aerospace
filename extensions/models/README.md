@@ -39,7 +39,11 @@ swamp model method run aerospace move --input from=A --input to=1 --input window
   unless some key already runs that command. A key already bound to something
   else (say `alt-h = 'focus left'`) is never overwritten; you get a warning.
 - `remove`: deletes the app's rule. `removeBindings=true` also deletes the two
-  keys, unless another app is still assigned to that workspace.
+  keys, unless another app is still assigned to that workspace. A key line
+  that ends in a comment, such as `alt-b = 'workspace B'   # browser`, is
+  deleted with its comment. Any other key still going to that workspace (say
+  `cmd-alt-b = 'workspace B'`, or a list of commands) is left as it is, with a
+  warning naming it.
 - `move`: retargets every `if.app-id`-only rule on `from` to `to`, each one in
   place, so an app with two rules there has both moved and its rules on other
   workspaces are left alone. It adds the `to` keys when missing (`bindings`,

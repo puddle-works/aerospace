@@ -437,10 +437,12 @@ export function removeAssignment(
     } else {
       const k = escapeRe(ws.toLowerCase());
       const w = escapeRe(ws);
+      // A trailing "# comment" belongs to the line and goes with it (#799 AC2).
+      const tail = `\\s*(?:#.*)?$`;
       const targets = [
-        new RegExp(`^\\s*alt-${k}\\s*=\\s*['"]workspace ${w}['"]\\s*$`),
+        new RegExp(`^\\s*alt-${k}\\s*=\\s*(['"])workspace ${w}\\1${tail}`),
         new RegExp(
-          `^\\s*alt-shift-${k}\\s*=\\s*['"]move-node-to-workspace ${w}['"]\\s*$`,
+          `^\\s*alt-shift-${k}\\s*=\\s*(['"])move-node-to-workspace ${w}\\1${tail}`,
         ),
       ];
       for (const re of targets) {
@@ -452,6 +454,17 @@ export function removeAssignment(
             ls.splice(i, 1);
             break;
           }
+        }
+      }
+      // Anything else still going to the workspace is left alone, and said.
+      const still = new RegExp(
+        `^\\s*[^#\\s][^=]*=.*(['"])(?:move-node-to-)?workspace ${w}\\1`,
+      );
+      for (const line of ls) {
+        if (still.test(line)) {
+          edit.warnings.push(
+            `Left ${line.trim()}: it still goes to workspace ${ws}; remove it by hand`,
+          );
         }
       }
     }

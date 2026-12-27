@@ -354,3 +354,79 @@ Deno.test("workspace must be one letter or digit", () => {
   assertThrows(() => normalizeWorkspace("PP"));
   assertThrows(() => normalizeWorkspace(""));
 });
+
+// #799 AC2 (Y873 a): acceptance found a key line with a trailing comment left
+// behind, with no warning.
+function withBKeys(alt: string, altShift: string): string {
+  const added = addAssignment(FIXTURE, { ...podcasts, workspace: "B" }).text;
+  return added
+    .replace("    alt-b = 'workspace B'", alt)
+    .replace("    alt-shift-b = 'move-node-to-workspace B'", altShift);
+}
+
+Deno.test("remove deletes key lines that end in a comment", () => {
+  const text = withBKeys(
+    "    alt-b = 'workspace B'   # browser",
+    '    alt-shift-b = "move-node-to-workspace B" # send to browser',
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.text, FIXTURE);
+  assertEquals(e.changes, [
+    "removed rule moving com.apple.podcasts to workspace B",
+    "removed binding alt-b = 'workspace B'   # browser",
+    'removed binding alt-shift-b = "move-node-to-workspace B" # send to browser',
+  ]);
+  assertEquals(e.warnings, []);
+});
+
+Deno.test("remove warns about every key it leaves pointing at the workspace", () => {
+  const text = withBKeys(
+    "    alt-b = 'workspace B'\n    cmd-alt-b = 'workspace B' # spare",
+    "    alt-shift-b = ['move-node-to-workspace B', 'workspace B']",
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.text.includes("alt-b = 'workspace B'\n"), false);
+  assertEquals(e.text.includes("cmd-alt-b = 'workspace B' # spare"), true);
+  assertEquals(
+    e.text.includes(
+      "alt-shift-b = ['move-node-to-workspace B', 'workspace B']",
+    ),
+    true,
+  );
+  assertEquals(e.warnings, [
+    "Left cmd-alt-b = 'workspace B' # spare: it still goes to workspace B; remove it by hand",
+    "Left alt-shift-b = ['move-node-to-workspace B', 'workspace B']: it still goes to workspace B; remove it by hand",
+  ]);
+});
+
+Deno.test("remove does not warn about comments or other workspaces", () => {
+  const text = withBKeys(
+    "    alt-b = 'workspace B'\n    # alt-b = 'workspace B' (old)\n    alt-x = 'workspace BB'",
+    "    alt-shift-b = 'move-node-to-workspace B'",
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: true,
+  });
+  assertEquals(e.warnings, []);
+  assertEquals(e.text.includes("# alt-b = 'workspace B' (old)"), true);
+});
+
+Deno.test("without removeBindings, keys are kept with no warning", () => {
+  const text = withBKeys(
+    "    alt-b = 'workspace B'   # browser",
+    "    alt-shift-b = 'move-node-to-workspace B'",
+  );
+  const e = removeAssignment(text, {
+    appId: "com.apple.podcasts",
+    removeBindings: false,
+  });
+  assertEquals(e.text.includes("alt-b = 'workspace B'   # browser"), true);
+  assertEquals(e.warnings, []);
+});
