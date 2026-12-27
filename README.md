@@ -14,4 +14,5 @@ swamp model method run aerospace move --input from=A --input to=1
 Tests: `cd extensions/models && ~/.swamp/deno/deno test -A`.
 Checks: `swamp extension fmt extensions/models/manifest.yaml` and
 `swamp extension quality extensions/models/manifest.yaml`.
-See `extensions/models/README.md` for details.
+See `extensions/models/README.md` for details, and `docs/adr/` for the
+decisions behind how `move` and `list` treat each rule.

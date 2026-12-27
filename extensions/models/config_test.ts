@@ -5,6 +5,7 @@ import {
   moveWorkspace,
   normalizeWorkspace,
   removeAssignment,
+  unreadRules,
 } from "./config.ts";
 
 // A hand-written-style config: an unusual binding (ctrl-alt-3), trailing
@@ -264,6 +265,88 @@ Deno.test("move retargets every rule on a workspace and leaves the others", () =
   assertEquals(e.warnings.length, 1);
   assertEquals(e.warnings[0].startsWith("Left com.apple.Safari's rule on C"), true);
   assertThrows(() => moveWorkspace(text, { from: "c", to: "C", bindings: true }));
+});
+
+// Rules this tool can't attribute to one app: matched by name, and the
+// `if = 'test …'` form. Both move windows to a workspace.
+const UNREAD = `
+[[on-window-detected]]
+    if.app-name-regex-substring = 'Slack'
+    run = 'move-node-to-workspace C'
+
+[[on-window-detected]]
+    if = 'test %{app-bundle-id} == com.example.mail'
+    run = ['move-node-to-workspace M']
+`;
+
+Deno.test("#799 (i): move adds the keys for the new workspace even with no plain rule on the old one", () => {
+  // Nothing on Q at all, and on C only a rule with another condition.
+  for (const from of ["q", "c"]) {
+    const text = from === "c"
+      ? FIXTURE.replace(
+        "if.app-id = 'com.apple.Notes'",
+        "if.app-id = 'com.apple.Notes'\n    if.window-title-regex-substring = 'x'",
+      )
+      : FIXTURE;
+    const e = moveWorkspace(text, { from, to: "p", bindings: true });
+    assertEquals(e.text.match(/alt-p = 'workspace P'/g)?.length, 1, from);
+    assertEquals(
+      e.text.match(/alt-shift-p = 'move-node-to-workspace P'/g)?.length,
+      1,
+      from,
+    );
+    const off = moveWorkspace(text, { from, to: "p", bindings: false });
+    assertEquals(off.text.includes("alt-p ="), false, from);
+  }
+});
+
+Deno.test("#799 (ii): move retargets every plain rule on the workspace, two for one app included", () => {
+  const text = `${FIXTURE}
+[[on-window-detected]]
+    if.app-id = 'com.apple.Notes'
+    run = 'move-node-to-workspace C'
+`;
+  // And the same app's first rule on another workspace must stay put.
+  const elsewhere = text.replace(
+    "run = ['layout tiling','move-node-to-workspace C']",
+    "run = ['layout tiling','move-node-to-workspace D']",
+  );
+  const both = moveWorkspace(text, { from: "c", to: "p", bindings: false });
+  assertEquals(
+    listAssignments(both.text).filter((a) => a.appId === "com.apple.Notes")
+      .map((a) => a.workspace),
+    ["P", "P"],
+  );
+  assertEquals(both.changes.length, 2);
+  const one = moveWorkspace(elsewhere, { from: "c", to: "p", bindings: false });
+  assertEquals(
+    listAssignments(one.text).filter((a) => a.appId === "com.apple.Notes")
+      .map((a) => a.workspace),
+    ["D", "P"],
+  );
+});
+
+Deno.test("#799 (iii): rules not keyed by one app-id are reported, not skipped", () => {
+  const text = FIXTURE + UNREAD;
+  assertEquals(listAssignments(text).length, 3);
+  assertEquals(unreadRules(text), [
+    { workspace: "C", condition: "if.app-name-regex-substring = 'Slack'" },
+    {
+      workspace: "M",
+      condition: "if = 'test %{app-bundle-id} == com.example.mail'",
+    },
+  ]);
+  assertEquals(unreadRules(FIXTURE), []);
+  // move leaves such a rule where it is, and says so.
+  const e = moveWorkspace(text, { from: "c", to: "p", bindings: false });
+  assertEquals(unreadRules(e.text)[0].workspace, "C");
+  assertEquals(
+    e.warnings.some((w) =>
+      w.includes("if.app-name-regex-substring = 'Slack'") &&
+      w.includes("on C")
+    ),
+    true,
+  );
 });
 
 Deno.test("workspace must be one letter or digit", () => {

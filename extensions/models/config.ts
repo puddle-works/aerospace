@@ -30,8 +30,16 @@ export interface Edit {
   warnings: string[];
 }
 
+/** A rule that moves windows to a workspace but isn't keyed by one app-id. */
+export interface UnreadRule {
+  workspace: string;
+  /** The rule's condition as written, such as `if.app-name-regex-substring = 'Slack'`. */
+  condition: string;
+}
+
 interface Rule {
-  if?: Record<string, unknown>;
+  /** A table of conditions, or AeroSpace's `if = '…'` string form. */
+  if?: Record<string, unknown> | string;
   run?: unknown;
 }
 
@@ -73,9 +81,27 @@ function workspaceOf(run: unknown): string | undefined {
   return undefined;
 }
 
+/** The rule's conditions as a table; none for the `if = '…'` string form. */
+function conditions(r: Rule): Record<string, unknown> {
+  return typeof r.if === "object" && r.if !== null ? r.if : {};
+}
+
+function appIdOf(r: Rule): string | undefined {
+  const id = conditions(r)["app-id"];
+  return typeof id === "string" ? id : undefined;
+}
+
 function isSimple(r: Rule): boolean {
-  const keys = Object.keys(r.if ?? {});
-  return keys.length === 1 && typeof r.if?.["app-id"] === "string";
+  return Object.keys(conditions(r)).length === 1 && appIdOf(r) !== undefined;
+}
+
+/** A rule's condition as written, for warnings and `unreadRules`. */
+function conditionText(r: Rule): string {
+  if (typeof r.if === "string") return `if = ${quote(r.if)}`;
+  const parts = Object.entries(conditions(r)).map(([k, v]) =>
+    `if.${k} = ${typeof v === "string" ? quote(v) : JSON.stringify(v)}`
+  );
+  return parts.length ? parts.join(", ") : "no if";
 }
 
 function headerOf(line: string): { name: string; array: boolean } | undefined {
@@ -137,16 +163,30 @@ function read(text: string) {
 export function listAssignments(text: string): Assignment[] {
   const out: Assignment[] = [];
   for (const r of read(text).rules) {
-    const appId = r.if?.["app-id"];
+    const appId = appIdOf(r);
     const workspace = workspaceOf(r.run);
-    if (typeof appId !== "string" || !workspace) continue;
+    if (appId === undefined || !workspace) continue;
     out.push({
       appId,
       workspace,
-      extraConditions: Object.keys(r.if ?? {}).filter((k) => k !== "app-id"),
+      extraConditions: Object.keys(conditions(r)).filter((k) => k !== "app-id"),
     });
   }
   return out;
+}
+
+/**
+ * Every rule that moves windows to a workspace but has no `if.app-id`, such as
+ * `if.app-name-regex-substring` or the `if = 'test …'` form. `listAssignments`
+ * can't name an app for these, and no method edits them.
+ */
+export function unreadRules(text: string): UnreadRule[] {
+  return read(text).rules.flatMap((r) => {
+    const workspace = workspaceOf(r.run);
+    return workspace && appIdOf(r) === undefined
+      ? [{ workspace, condition: conditionText(r) }]
+      : [];
+  });
 }
 
 function quote(s: string): string {
@@ -209,6 +249,26 @@ function addBinding(
   edit.changes.push(`added binding ${key} = '${cmd}'`);
 }
 
+/** Point one rule's move at `ws` instead of `current`, with its "lives on workspace" comment. */
+function retarget(
+  ls: string[],
+  { header, end }: Block,
+  current: string,
+  ws: string,
+): void {
+  const re = new RegExp(
+    `(move-node-to-workspace(?:\\s+--[\\w-]+)*\\s+)${
+      escapeRe(current)
+    }(?=['"])`,
+  );
+  for (let i = header + 1; i <= end; i++) {
+    ls[i] = ls[i].replace(re, `$1${ws}`);
+  }
+  if (header > 0 && GENERATED_COMMENT.test(ls[header - 1])) {
+    ls[header - 1] = ls[header - 1].replace(/\S+(\s*)$/, `${ws}$1`);
+  }
+}
+
 /**
  * Assign an app to a workspace: add (or retarget) its on-window-detected rule
  * and, when `bindings` is set, the `alt-<w>` / `alt-shift-<w>` keys for the
@@ -228,9 +288,7 @@ export function addAssignment(
   const { rules, ls, blocks, binding } = read(text);
   const edit: Edit = { text, changes: [], warnings: [] };
 
-  const idx = rules.findIndex((r) =>
-    isSimple(r) && r.if?.["app-id"] === opts.appId
-  );
+  const idx = rules.findIndex((r) => isSimple(r) && appIdOf(r) === opts.appId);
   if (idx >= 0) {
     const current = workspaceOf(rules[idx].run);
     if (!current) {
@@ -239,18 +297,7 @@ export function addAssignment(
       );
     }
     if (current !== ws) {
-      const { header, end } = blocks[idx];
-      const re = new RegExp(
-        `(move-node-to-workspace(?:\\s+--[\\w-]+)*\\s+)${
-          escapeRe(current)
-        }(?=['"])`,
-      );
-      for (let i = header + 1; i <= end; i++) {
-        ls[i] = ls[i].replace(re, `$1${ws}`);
-      }
-      if (header > 0 && GENERATED_COMMENT.test(ls[header - 1])) {
-        ls[header - 1] = ls[header - 1].replace(/\S+(\s*)$/, `${ws}$1`);
-      }
+      retarget(ls, blocks[idx], current, ws);
       edit.changes.push(
         `moved ${opts.appId} from workspace ${current} to ${ws}`,
       );
@@ -293,9 +340,11 @@ export function addAssignment(
 
 /**
  * Move every app assigned to workspace `from` to workspace `to`: each
- * `if.app-id`-only rule is retargeted in place (with its "lives on workspace"
- * comment), and with `bindings` the `alt-<to>` / `alt-shift-<to>` keys are
- * added if missing. Rules with other conditions are left alone, with a warning.
+ * `if.app-id`-only rule on `from` is retargeted in place (with its "lives on
+ * workspace" comment), however many there are for one app. With `bindings`,
+ * the `alt-<to>` / `alt-shift-<to>` keys are added if missing, even when no
+ * rule moves. Rules with other conditions, or no app-id, are left alone with a
+ * warning.
  */
 export function moveWorkspace(
   text: string,
@@ -304,29 +353,41 @@ export function moveWorkspace(
   const from = normalizeWorkspace(opts.from);
   const to = normalizeWorkspace(opts.to);
   if (from === to) throw new Error(`from and to are both workspace ${from}`);
+  const { rules, ls, blocks, binding } = read(text);
   const edit: Edit = { text, changes: [], warnings: [] };
-  const onFrom = listAssignments(text).filter((a) => a.workspace === from);
-  for (const a of onFrom.filter((a) => a.extraConditions.length)) {
-    edit.warnings.push(
-      `Left ${a.appId}'s rule on ${from}: it also checks ${
-        a.extraConditions.join(", ")
-      }; edit it by hand`,
+  rules.forEach((r, i) => {
+    if (workspaceOf(r.run) !== from) return;
+    const appId = appIdOf(r);
+    if (appId === undefined) {
+      edit.warnings.push(
+        `Left a rule on ${from} that names no app-id (${
+          conditionText(r)
+        }); edit it by hand`,
+      );
+    } else if (!isSimple(r)) {
+      edit.warnings.push(
+        `Left ${appId}'s rule on ${from}: it also checks ${
+          Object.keys(conditions(r)).filter((k) => k !== "app-id").join(", ")
+        }; edit it by hand`,
+      );
+    } else {
+      retarget(ls, blocks[i], from, to);
+      edit.changes.push(`moved ${appId} from workspace ${from} to ${to}`);
+    }
+  });
+  if (opts.bindings) {
+    const k = to.toLowerCase();
+    addBinding(ls, binding, `alt-${k}`, "workspace", to, edit);
+    addBinding(
+      ls,
+      binding,
+      `alt-shift-${k}`,
+      "move-node-to-workspace",
+      to,
+      edit,
     );
   }
-  for (const a of onFrom.filter((a) => !a.extraConditions.length)) {
-    const e = addAssignment(edit.text, {
-      appId: a.appId,
-      appName: a.appId,
-      workspace: to,
-      bindings: opts.bindings,
-      tile: true,
-    });
-    edit.text = e.text;
-    edit.changes.push(...e.changes);
-    for (const w of e.warnings) {
-      if (!edit.warnings.includes(w)) edit.warnings.push(w);
-    }
-  }
+  edit.text = ls.join("\n");
   return edit;
 }
 
@@ -342,10 +403,10 @@ export function removeAssignment(
   const { rules, ls, blocks } = read(text);
   const edit: Edit = { text, changes: [], warnings: [] };
   const idx = rules.findIndex((r) =>
-    isSimple(r) && r.if?.["app-id"] === opts.appId && workspaceOf(r.run)
+    isSimple(r) && appIdOf(r) === opts.appId && workspaceOf(r.run)
   );
   if (idx < 0) {
-    if (rules.some((r) => r.if?.["app-id"] === opts.appId)) {
+    if (rules.some((r) => appIdOf(r) === opts.appId)) {
       throw new Error(
         `${opts.appId}'s on-window-detected rule has other conditions or no workspace move; edit it by hand`,
       );

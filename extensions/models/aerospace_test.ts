@@ -128,6 +128,30 @@ Deno.test("move does not touch windows when AeroSpace rejects the config", async
   assertEquals((await calls()).some((x) => x.startsWith("move-node")), false);
 });
 
+Deno.test("#799 (iii): list writes rules with no app-id under unread and warns about each", async () => {
+  const { config, context, written } = await setup();
+  await Deno.writeTextFile(
+    config,
+    `${CONFIG}
+[[on-window-detected]]
+    if.app-name-regex-substring = 'Slack'
+    run = 'move-node-to-workspace C'
+`,
+  );
+  const warned: string[] = [];
+  (context.logger as { warn: (m: string) => void }).warn = (m: string) => {
+    warned.push(m);
+  };
+  await model.methods.list.execute({}, context);
+  const data = written.at(-1)!.data;
+  assertEquals((data.assignments as unknown[]).length, 1);
+  assertEquals(data.unread, [
+    { workspace: "C", condition: "if.app-name-regex-substring = 'Slack'" },
+  ]);
+  assertEquals(warned.length, 1);
+  assertStringIncludes(warned[0], "if.app-name-regex-substring = 'Slack'");
+});
+
 Deno.test("remove by name with bindings, then list", async () => {
   const { config, context, written } = await setup();
   await model.methods.remove.execute({ app: "chat", removeBindings: true }, context);

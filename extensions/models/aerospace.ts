@@ -17,6 +17,7 @@ import {
   moveWorkspace,
   normalizeWorkspace,
   removeAssignment,
+  unreadRules,
 } from "./config.ts";
 
 const GlobalArgsSchema = z.object({
@@ -60,6 +61,12 @@ const AssignmentsSchema = z.object({
     workspace: z.string(),
     extraConditions: z.array(z.string()),
   })),
+  unread: z.array(z.object({
+    workspace: z.string(),
+    condition: z.string().describe("The rule's condition as written"),
+  })).describe(
+    "Rules that move windows to a workspace but name no app-id (such as if.app-name-regex-substring or if = 'test …'); listed here, never edited",
+  ),
   at: z.string(),
 });
 
@@ -259,9 +266,16 @@ async function writeAssignments(
       }`,
     );
   }
+  const unread = unreadRules(text);
+  for (const u of unread) {
+    context.logger.warn(
+      `${u.workspace}  a rule this tool can't read, so it isn't listed above: ${u.condition}`,
+    );
+  }
   return await context.writeResource("assignments", "current", {
     configPath: path,
     assignments,
+    unread,
     at: new Date().toISOString(),
   });
 }
@@ -408,7 +422,9 @@ export const model = {
           context,
           (text) => {
             const e = moveWorkspace(text, { from, to, bindings: a.bindings });
-            if (!e.changes.length && !a.windows) {
+            if (
+              !e.changes.some((c) => c.startsWith("moved ")) && !a.windows
+            ) {
               e.warnings.push(`No app is assigned to workspace ${from}`);
             }
             return Promise.resolve({ ...e, from, workspace: to });

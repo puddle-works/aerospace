@@ -27,6 +27,10 @@ swamp model method run aerospace move --input from=A --input to=1 --input window
 ```
 
 - `list`: every `[[on-window-detected]]` rule that moves an app to a workspace.
+  A rule that moves windows but names no `if.app-id`, such as one matching
+  `if.app-name-regex-substring` or written as `if = 'test %{app-bundle-id} …'`,
+  can't be tied to one app: `list` puts it under `unread` with its condition as
+  written, and logs a warning for each, rather than skipping it.
 - `add`: `app` is a name from `aerospace list-apps`, an installed app's name, or a
   bundle ID. Adds a rule running `['layout tiling','move-node-to-workspace <W>']`
   (`tile=false` drops the `layout tiling`), or retargets the app's existing rule.
@@ -36,8 +40,11 @@ swamp model method run aerospace move --input from=A --input to=1 --input window
   else (say `alt-h = 'focus left'`) is never overwritten; you get a warning.
 - `remove`: deletes the app's rule. `removeBindings=true` also deletes the two
   keys, unless another app is still assigned to that workspace.
-- `move`: retargets every app assigned to `from` to `to`, adding the `to` keys
-  when missing (`bindings`, default on). With `windows` (default on) it then
+- `move`: retargets every `if.app-id`-only rule on `from` to `to`, each one in
+  place, so an app with two rules there has both moved and its rules on other
+  workspaces are left alone. It adds the `to` keys when missing (`bindings`,
+  default on), even when no rule moves, since its open windows still do. Rules
+  with other conditions, or no app-id, stay on `from` with a warning each. With `windows` (default on) it then
   moves every window open on `from` to `to`, whether or not its app has a
   rule. Windows move only after AeroSpace has loaded the new config. The
   `from` keys stay.
@@ -74,6 +81,7 @@ swamp workflow run @puddleworks/aerospace-add --input app=Podcasts --input works
 ## Limits
 
 - Rules with conditions besides `if.app-id` (window title, workspace and so on)
-  are listed but never edited.
+  are listed but never edited. Rules with no `if.app-id` are listed under
+  `unread` and never edited. See [ADR 0001](https://github.com/puddle-works/aerospace/blob/main/docs/adr/0001-move-and-list-cover-every-rule.md).
 - Workspaces are one letter or digit.
 - macOS only; needs the `aerospace` CLI.
