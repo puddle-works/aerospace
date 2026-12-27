@@ -67,6 +67,12 @@ const AssignmentsSchema = z.object({
   })).describe(
     "Rules that move windows to a workspace but name no app-id (such as if.app-name-regex-substring or if = 'test …'); listed here, never edited",
   ),
+  heading: z.string().describe(
+    "The list recipe's first line: the assignment count, or, with none, how many rules couldn't be read",
+  ),
+  rows: z.array(z.object({ text: z.string() })).describe(
+    "The list recipe's lines: each assignment, or, with none, each rule that couldn't be read; empty when the config has neither",
+  ),
   at: z.string(),
 });
 
@@ -272,10 +278,26 @@ async function writeAssignments(
       `${u.workspace}  a rule this tool can't read, so it isn't listed above: ${u.condition}`,
     );
   }
+  const n = unread.length;
+  const { heading, rows } = assignments.length
+    ? {
+      heading: `App assignments (${assignments.length}):`,
+      rows: assignments.map((a) => ({
+        text: `${a.workspace}  ${a.appName} (${a.appId})`,
+      })),
+    }
+    : {
+      heading: `The config's ${n} workspace ${
+        n === 1 ? "rule" : "rules"
+      } couldn't be read, so no apps are listed:`,
+      rows: unread.map((u) => ({ text: `${u.workspace}  ${u.condition}` })),
+    };
   return await context.writeResource("assignments", "current", {
     configPath: path,
     assignments,
     unread,
+    heading,
+    rows,
     at: new Date().toISOString(),
   });
 }

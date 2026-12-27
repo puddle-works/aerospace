@@ -68,6 +68,11 @@ named `aerospace`.
 | "remove discord from D", "unassign slack from its workspace" | `remove` |
 | "move everything from A to 1" | `move` |
 
+The `list` answer names each assigned app. With none assigned but rules the
+extension can't read (see `list` above), it says how many there are and shows
+each one's condition; "No apps are assigned to workspaces." means the config
+has no workspace rules at all.
+
 App names in a turn must be one word (or a bundle ID). The extension is
 labelled `effects-write`, so the engine asks for a yes before any of these
 runs, `list` included; to let `list` run at once, add

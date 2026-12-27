@@ -20,4 +20,4 @@ Acceptance of 2026.11.30.2 on a real AeroSpace config found three gaps:
 
 ## Consequences
 
-`move` never edits a rule on a workspace other than `from`, and moves every plain rule there. The `assignments` resource gains an `unread` list; the `list` recipe's answer still shows only `assignments`, so the unread rules show in the method's warnings and data, not in the recipe's one-line answer. Moving a workspace with nothing on it still adds the destination's keys.
+`move` never edits a rule on a workspace other than `from`, and moves every plain rule there. The `assignments` resource gains an `unread` list, and a `heading` and `rows` for the `list` recipe's answer. With apps assigned, the answer is the same as before. With none but rules it couldn't read, it says how many and lists their conditions, instead of "No apps are assigned to workspaces.", which stays the answer only when the config has no workspace rules at all (Y860 a). Moving a workspace with nothing on it still adds the destination's keys.

@@ -10,7 +10,7 @@ version: 1
 tags:
   maxReruns: "1"
   maxWallClock: "1m"
-  puddlerouterRecipe: '{"id":"aerospace-list","extension":"@puddleworks/aerospace","pattern":"(?:show|list)(?: me)?(?: my)? (?:aerospace(?: assignments| workspaces| apps)?|workspace (?:assignments|apps))[?.!]?|which apps? (?:are|go) on which workspaces?[?.!]?","dataName":"current","inputs":{},"each":{"path":"assignments","line":"{workspace}  {appName} ({appId})"},"template":"App assignments ({count}):\n{lines}","empty":"No apps are assigned to workspaces."}'
+  puddlerouterRecipe: '{"id":"aerospace-list","extension":"@puddleworks/aerospace","pattern":"(?:show|list)(?: me)?(?: my)? (?:aerospace(?: assignments| workspaces| apps)?|workspace (?:assignments|apps))[?.!]?|which apps? (?:are|go) on which workspaces?[?.!]?","dataName":"current","inputs":{},"each":{"path":"rows","line":"{text}"},"template":"{heading}\n{lines}","empty":"No apps are assigned to workspaces."}'
 jobs:
   - name: main
     steps:

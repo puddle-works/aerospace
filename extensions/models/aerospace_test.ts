@@ -4,6 +4,7 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1";
 import { join } from "jsr:@std/path@1";
+import { parse } from "jsr:@std/yaml@1";
 import { model } from "./aerospace.ts";
 
 const CONFIG = `config-version = 2
@@ -150,6 +151,60 @@ Deno.test("#799 (iii): list writes rules with no app-id under unread and warns a
   ]);
   assertEquals(warned.length, 1);
   assertStringIncludes(warned[0], "if.app-name-regex-substring = 'Slack'");
+});
+
+/**
+ * The list recipe's one-line answer for the data `list` wrote, rendered as
+ * @puddleworks/recipes renders a pack recipe (its config.ts: `each` lines,
+ * `empty` when there are none, then `template`).
+ */
+async function listAnswer(data: Record<string, unknown>): Promise<string> {
+  const wf = parse(
+    await Deno.readTextFile(
+      new URL("../../workflows/workflow-aerospace-list.yaml", import.meta.url),
+    ),
+  ) as { tags: { puddlerouterRecipe: string } };
+  const r = JSON.parse(wf.tags.puddlerouterRecipe) as {
+    each: { path: string; line: string };
+    template: string;
+    empty?: string;
+  };
+  const fill = (t: string, d: Record<string, unknown>) =>
+    t.replace(/\{([\w.]+)\}/g, (_w, k) => String(d[k] ?? ""));
+  const items = (data[r.each.path] ?? []) as Record<string, unknown>[];
+  if (items.length === 0 && r.empty !== undefined) return r.empty;
+  const lines = items.map((i) => fill(r.each.line, i)).join("\n");
+  return fill(r.template, { ...data, count: items.length, lines });
+}
+
+Deno.test("#799 L1: the list recipe says when rules couldn't be read, and keeps its other answers", async () => {
+  const { config, context, written } = await setup();
+  const answer = async (text: string) => {
+    await Deno.writeTextFile(config, text);
+    await model.methods.list.execute({}, context);
+    return await listAnswer(written.at(-1)!.data);
+  };
+  assertEquals(await answer(CONFIG), "App assignments (1):\nS  Chat (com.example.chat)");
+  const unreadOnly = `config-version = 2
+
+[[on-window-detected]]
+    if.app-name-regex-substring = 'Slack'
+    run = 'move-node-to-workspace C'
+
+[[on-window-detected]]
+    if = 'test %{app-bundle-id} == com.example.mail'
+    run = ['move-node-to-workspace M']
+`;
+  assertEquals(
+    await answer(unreadOnly),
+    "The config's 2 workspace rules couldn't be read, so no apps are listed:\n" +
+      "C  if.app-name-regex-substring = 'Slack'\n" +
+      "M  if = 'test %{app-bundle-id} == com.example.mail'",
+  );
+  assertEquals(
+    await answer("config-version = 2\n"),
+    "No apps are assigned to workspaces.",
+  );
 });
 
 Deno.test("remove by name with bindings, then list", async () => {
